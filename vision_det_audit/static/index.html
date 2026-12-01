@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vision-det-audit</title>
+<style>
+  :root {
+    --fg: #111827; --muted: #6b7280; --line: #e5e7eb; --soft: #f6f7f9; --bg: #ffffff;
+    --bad: #dc2626; --good: #16a34a; --warn: #d97706; --accent: #111827; --blue: #2563eb;
+    --bad-tint: rgba(220, 38, 38, 0.08);
+    --good-tint: rgba(22, 163, 74, 0.08);
+    --warn-tint: rgba(217, 119, 6, 0.09);
+    --sans: Pretendard, -apple-system, "Noto Sans KR", sans-serif;
+    --mono: "DejaVu Sans Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--bg); color: var(--fg);
+    border: 1px solid var(--line);
+    font: 14px/1.4 var(--sans);
+  }
+  header {
+    padding: 11px 24px 10px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  }
+  h1 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+
+  main {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 18px;
+    padding: 13px 22px 15px;
+  }
+  .left, .right { display: flex; flex-direction: column; min-height: 0; }
+  .left { gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  label { color: var(--muted); font-size: 12px; font-weight: 600; }
+  select {
+    width: 100%; font: inherit; font-size: 13px; color: var(--fg); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+  }
+  select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .note-box {
+    background: var(--soft); border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 11px; font-size: 12.5px; color: var(--fg); line-height: 1.45;
+  }
+  .controls {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  .ctrl-item { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+  .ctrl-item span { font-family: var(--mono); color: var(--fg); font-weight: 700; }
+  .toggle-btn {
+    width: 100%; font: inherit; font-size: 13px; font-weight: 600;
+    color: var(--bg); background: var(--accent);
+    border: 0; border-radius: 8px; padding: 9px 12px; cursor: pointer;
+    transition: background 0.15s;
+  }
+  .toggle-btn.active { background: var(--good); }
+  .toggle-btn:hover { filter: brightness(0.92); }
+
+  .audit-card {
+    margin-top: auto; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+    background: var(--bg); font-size: 12px;
+  }
+  .audit-card .title { font-weight: 700; margin-bottom: 5px; font-size: 12.5px; }
+  .audit-grid { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; }
+  .audit-grid .k { color: var(--muted); }
+  .audit-grid .v { font-family: var(--mono); font-weight: 700; text-align: right; }
+
+  #summary { display: flex; flex-direction: column; gap: 4px; }
+  .verdict-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+  .verdict { font-size: 22px; font-weight: 700; line-height: 1.2; font-family: var(--mono); }
+  .msg { color: var(--muted); font-size: 13px; }
+  .good { color: var(--good); }
+  .bad { color: var(--bad); }
+  .warn { color: var(--warn); }
+
+  .kpis {
+    display: flex; flex-wrap: wrap; gap: 18px; margin-top: 2px;
+    font-size: 13px; color: var(--muted);
+  }
+  .kpis b { color: var(--fg); font-family: var(--mono); font-size: 15px; }
+  .kpis .delta { color: var(--good); font-family: var(--mono); font-weight: 700; }
+
+  .workspace {
+    flex: 1; min-height: 0; margin-top: 10px;
+    display: grid; grid-template-columns: 286px minmax(0, 1fr); gap: 14px;
+  }
+  .canvas-col, .table-col { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+  .col-cap {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; color: var(--muted);
+  }
+  .col-cap strong { color: var(--fg); font-size: 13px; }
+  .legend { display: flex; gap: 8px; font-size: 11px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: middle; }
+
+  .stage {
+    position: relative; width: 286px; height: 286px;
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #ede7dc;
+  }
+  .stage img, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .scroll {
+    flex: 1; min-height: 0; overflow: auto;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th, td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th {
+    position: sticky; top: 0; background: var(--soft);
+    font-family: var(--mono); font-weight: 600; color: var(--muted); font-size: 11px;
+  }
+  td.mono { font-family: var(--mono); }
+  tr.row-bad td { background: var(--bad-tint); }
+  tr.row-warn td { background: var(--warn-tint); }
+  tr.row-good td { background: var(--good-tint); }
+  .pill {
+    display: inline-block; padding: 1px 6px; border-radius: 999px;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+  }
+  .pill-good { background: var(--good-tint); color: var(--good); }
+  .pill-bad { background: var(--bad-tint); color: var(--bad); }
+  .pill-warn { background: var(--warn-tint); color: var(--warn); }
+
+  .cluster-box {
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    background: var(--soft); font-size: 11.5px;
+  }
+  .cluster-box .ctitle { font-weight: 700; margin-bottom: 4px; font-size: 12px; display: flex; justify-content: space-between; }
+  .cluster-row { display: flex; justify-content: space-between; font-family: var(--mono); padding: 2px 0; }
+  .cluster-row .gain { color: var(--good); font-weight: 700; }
+
+  .conflict-banner {
+    border: 1px solid rgba(220, 38, 38, 0.35); background: var(--bad-tint);
+    border-radius: 8px; padding: 7px 10px; font-size: 12px; color: var(--fg);
+  }
+  .conflict-banner b { color: var(--bad); font-family: var(--mono); }
+  .stale { opacity: 0.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>vision-det-audit</h1>
+  <p>다중 원천 COCO 충돌 격리 · 다중 상자 Greedy Top-K 오류 분석기</p>
+</header>
+<main>
+  <section class="left">
+    <div class="field">
+      <label for="pick">검증 장면 (Synthetic Demo)</label>
+      <select id="pick"></select>
+    </div>
+    <div class="note-box" id="scene-note">장면을 불러오는 중...</div>
+    <div class="controls">
+      <div class="ctrl-item">
+        <label>Match IoU</label>
+        <span id="lbl-iou">0.50</span>
+      </div>
+      <div class="ctrl-item">
+        <label>Query NMS IoU</label>
+        <span id="lbl-nms">0.70</span>
+      </div>
+    </div>
+    <button id="btn-merge" class="toggle-btn" type="button">상호 혼동 묶음 병합 시뮬레이션: OFF</button>
+    <div class="audit-card">
+      <div class="title">매니페스트 데이터 감사 요약</div>
+      <div class="audit-grid" id="audit-grid"></div>
+    </div>
+  </section>
+
+  <section class="right">
+    <div id="summary" class="stale">
+      <div class="verdict-line">
+        <span class="verdict" id="verdict">—</span>
+        <span class="msg" id="verdict-msg"></span>
+      </div>
+      <div class="kpis" id="kpis"></div>
+    </div>
+
+    <div class="workspace">
+      <div class="canvas-col">
+        <div class="col-cap">
+          <strong>상자 매칭 시각화</strong>
+          <div class="legend">
+            <span><i class="dot" style="background:#16a34a"></i>GT</span>
+            <span><i class="dot" style="background:#2563eb"></i>Pred</span>
+            <span><i class="dot" style="background:#dc2626"></i>오류/FP</span>
+          </div>
+        </div>
+        <div class="stage">
+          <img id="scene-img" alt="scene">
+          <svg id="scene-svg" viewBox="0 0 640 640"></svg>
+        </div>
+      </div>
+
+      <div class="table-col">
+        <div class="col-cap">
+          <strong>인스턴스별 Greedy 매칭 · 오류 진단</strong>
+          <span id="inst-count" class="mono"></span>
+        </div>
+        <div id="conflict-slot"></div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>GT</th>
+                <th>Pred Top-1</th>
+                <th>IoU</th>
+                <th>Score</th>
+                <th>판정</th>
+              </tr>
+            </thead>
+            <tbody id="inst-tbody"></tbody>
+          </table>
+        </div>
+        <div class="cluster-box" id="cluster-box"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const pick = document.getElementById('pick');
+const btnMerge = document.getElementById('btn-merge');
+const summaryEl = document.getElementById('summary');
+let mergeOn = false;
+
+async function init() {
+  const res = await fetch('/api/scenes');
+  const scenes = await res.json();
+  for (const s of scenes) {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = s.title;
+    pick.appendChild(opt);
+  }
+  const hashId = location.hash.replace('#', '');
+  if (hashId && scenes.some(s => s.id === hashId)) pick.value = hashId;
+  pick.addEventListener('change', () => {
+    mergeOn = false;
+    updateMergeButton();
+    evaluate();
+  });
+  btnMerge.addEventListener('click', () => {
+    mergeOn = !mergeOn;
+    updateMergeButton();
+    evaluate();
+  });
+  await evaluate();
+}
+
+function updateMergeButton() {
+  btnMerge.classList.toggle('active', mergeOn);
+  btnMerge.textContent = mergeOn
+    ? '상호 혼동 묶음 병합 시뮬레이션: ON'
+    : '상호 혼동 묶음 병합 시뮬레이션: OFF';
+}
+
+function renderSvg(instances, extraFps, hasConflict) {
+  const svg = document.getElementById('scene-svg');
+  const parts = [];
+  for (const inst of instances) {
+    const [x, y, w, h] = inst.gt_bbox_xywh;
+    const gtLabel = `GT: ${inst.gt_name}`;
+    const gtW = Math.min(636 - x, Math.max(120, gtLabel.length * 10.6 + 18));
+    parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#16a34a" stroke-width="5" rx="6"/>`);
+    parts.push(`<rect x="${x}" y="${Math.max(2, y - 27)}" width="${gtW}" height="24" fill="#16a34a" rx="4"/>`);
+    parts.push(`<text x="${x + 8}" y="${Math.max(19, y - 10)}" fill="#fff" font-size="16" font-family="DejaVu Sans Mono, monospace" font-weight="700">${gtLabel}</text>`);
+    if (inst.pred_box_xyxy) {
+      const [x1, y1, x2, y2] = inst.pred_box_xyxy;
+      const color = (hasConflict || inst.label_suspect) ? '#dc2626' : (inst.hit_top1 ? '#2563eb' : '#d97706');
+      parts.push(`<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="none" stroke="${color}" stroke-width="5" stroke-dasharray="12 6" rx="6"/>`);
+      const label = `${inst.pred1_name} (${inst.query_score.toFixed(2)})`;
+      const pW = Math.min(636 - x1, Math.max(150, label.length * 10.2 + 18));
+      parts.push(`<rect x="${x1}" y="${Math.min(612, y2 + 4)}" width="${pW}" height="24" fill="${color}" rx="4"/>`);
+      parts.push(`<text x="${x1 + 8}" y="${Math.min(630, y2 + 21)}" fill="#fff" font-size="15" font-family="DejaVu Sans Mono, monospace" font-weight="700">${label}</text>`);
+    }
+  }
+  for (const fp of extraFps) {
+    const [x1, y1, x2, y2] = fp.box_xyxy;
+    parts.push(`<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="rgba(220,38,38,0.12)" stroke="#dc2626" stroke-width="5" stroke-dasharray="10 6" rx="6"/>`);
+    const label = `FP: ${fp.pred1_name} (${fp.score.toFixed(2)})`;
+    parts.push(`<rect x="${x1}" y="${Math.max(0, y1 - 26)}" width="${Math.max(150, label.length * 10.5 + 16)}" height="24" fill="#dc2626" rx="4"/>`);
+    parts.push(`<text x="${x1 + 8}" y="${Math.max(17, y1 - 8)}" fill="#fff" font-size="15" font-family="DejaVu Sans Mono, monospace" font-weight="700">${label}</text>`);
+  }
+  svg.innerHTML = parts.join('');
+}
+
+async function evaluate() {
+  summaryEl.classList.add('stale');
+  const q = new URLSearchParams({ scene: pick.value, merge: mergeOn ? '1' : '0' });
+  const res = await fetch('/api/evaluate?' + q.toString());
+  const data = await res.json();
+
+  document.getElementById('scene-note').textContent = data.scene.note;
+  document.getElementById('scene-img').src = '/images/' + data.scene.id + '.png';
+
+  const vEl = document.getElementById('verdict');
+  vEl.textContent = data.verdict;
+  vEl.className = 'verdict ' + data.verdict_kind;
+  document.getElementById('verdict-msg').textContent = data.verdict_msg;
+
+  const delta = data.overall_now.top1 - data.overall_before.top1;
+  const deltaHtml = delta > 0 ? ` <span class="delta">(+${delta.toFixed(1)}%p)</span>` : '';
+  document.getElementById('kpis').innerHTML = `
+    <span>Box Recall <b>${data.box_recall_pct.toFixed(1)}%</b></span>
+    <span>전체 Top-1 <b>${data.overall_now.top1.toFixed(1)}%</b>${deltaHtml}</span>
+    <span>전체 Top-3 <b>${data.overall_now.top3.toFixed(1)}%</b></span>
+    <span>추가 FP <b>${data.extra_fp_total}</b></span>
+  `;
+
+  const aud = data.dataset_audit;
+  document.getElementById('audit-grid').innerHTML = `
+    <span class="k">원본 행 / 통과</span><span class="v">${aud.rows_total} → ${aud.rows_kept}</span>
+    <span class="k">동일 클래스 중복 제거</span><span class="v">${aud.same_class_deduped}건</span>
+    <span class="k">고IoU 충돌 격리</span><span class="v bad">${aud.conflicts_quarantined}묶음</span>
+    <span class="k">좌표 범위 위반 제외</span><span class="v bad">${aud.invalid_rows}건</span>
+  `;
+
+  const cslot = document.getElementById('conflict-slot');
+  if (data.scene_conflicts.length) {
+    const c = data.scene_conflicts[0];
+    cslot.innerHTML = `<div class="conflict-banner"><b>QUARANTINED</b> · 동일 이미지 해시 <code>${c.image_sha256.slice(0, 12)}</code> 에서 <b>${c.labels.join(' ↔ ')}</b> (IoU ${c.max_iou.toFixed(2)}) 교차 충돌 감지</div>`;
+  } else {
+    cslot.innerHTML = '';
+  }
+
+  document.getElementById('inst-count').textContent = `${data.instances.length} GT · ${data.extra_fps.length} FP`;
+  const tbody = document.getElementById('inst-tbody');
+  const rowsHtml = data.instances.map(inst => {
+    let cls = 'row-good', pill = '<span class="pill pill-good">top1_ok</span>';
+    if (data.scene_conflicts.length) {
+      cls = 'row-bad'; pill = '<span class="pill pill-bad">conflict</span>';
+    } else if (inst.label_suspect) {
+      cls = 'row-bad'; pill = '<span class="pill pill-bad">label_suspect</span>';
+    } else if (!inst.matched) {
+      cls = 'row-bad'; pill = '<span class="pill pill-bad">box_miss</span>';
+    } else if (!inst.hit_top1) {
+      cls = 'row-warn'; pill = '<span class="pill pill-warn">top3_confused</span>';
+    }
+    return `<tr class="${cls}">
+      <td class="mono">${inst.gt_name}</td>
+      <td class="mono">${inst.matched ? inst.pred1_name : '—'}</td>
+      <td class="mono">${inst.matched ? inst.matched_iou.toFixed(2) : '0.00'}</td>
+      <td class="mono">${inst.query_score.toFixed(2)}</td>
+      <td>${pill}</td>
+    </tr>`;
+  });
+  for (const fp of data.extra_fps) {
+    rowsHtml.push(`<tr class="row-bad">
+      <td class="mono">—</td>
+      <td class="mono">${fp.pred1_name}</td>
+      <td class="mono">0.00</td>
+      <td class="mono">${fp.score.toFixed(2)}</td>
+      <td><span class="pill pill-bad">extra_fp</span></td>
+    </tr>`);
+  }
+  tbody.innerHTML = rowsHtml.join('');
+  const cbox = document.getElementById('cluster-box');
+  const clRows = (data.mutual_clusters || []).map(c =>
+    `<div class="cluster-row"><span>${c.names.join(' ↔ ')} (${c.instances}건)</span><span class="gain">+${c.overall_gain_pp.toFixed(1)}%p</span></div>`
+  ).join('');
+  cbox.innerHTML = `<div class="ctitle"><span>상호 혼동 병합 후보 (approved=false)</span><span class="${data.merge_applied ? 'good' : 'warn'}">${data.merge_applied ? '적용됨' : `합산 +${data.mutual_gain_pp.toFixed(1)}%p`}</span></div>${clRows}`;
+  renderSvg(data.instances, data.extra_fps, data.scene_conflicts.length > 0);
+  summaryEl.classList.remove('stale');
+}
+
+init();
+</script>
+</body>
+</html>

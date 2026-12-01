@@ -1,0 +1,25 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[test]"
+      - run: python -m pytest -q
+      - name: Demo CLI run
+        run: |
+          python demo/build_demo_data.py --out demo/generated
+          python -m vision_det_audit audit --manifest demo/generated/manifest.jsonl --out report.md
+          python -m vision_det_audit errors --gt demo/generated/instances_val.json --preds demo/generated/preds_val.npz --classes demo/generated/classes.json --out error_report.md
+          python -m vision_det_audit augment --coco demo/generated/instances_val.json --img-dir demo/generated/images --out demo/generated/aug_out --count 6 --seed 42
